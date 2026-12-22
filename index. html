@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>عرض تفاعلي - مادة الفلسفة</title>
+    <!-- خط عربي عصري من Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-dark: #050814;
+            --neon-cyan: #00f2fe;
+            --neon-blue: #4facfe;
+            --neon-purple: #a855f7;
+            --glass-bg: rgba(15, 23, 42, 0.55);
+            --glass-border: rgba(255, 255, 255, 0.12);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Cairo', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        /* خلفية الجزيئات التفاعلية (Canvas) */
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* توهجات ضوئية في الخلفية */
+        .glow-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(90px);
+            z-index: 0;
+            opacity: 0.35;
+            pointer-events: none;
+            animation: floatOrb 12s infinite alternate ease-in-out;
+        }
+        .orb-1 {
+            width: 300px; height: 300px;
+            background: var(--neon-blue);
+            top: -80px; right: -80px;
+        }
+        .orb-2 {
+            width: 280px; height: 280px;
+            background: var(--neon-purple);
+            bottom: -60px; left: -60px;
+            animation-delay: -6s;
+        }
+
+        @keyframes floatOrb {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(40px, 50px) scale(1.15); }
+        }
+
+        /* الشريط العلوي (شريط التقدم + زر ملء الشاشة) */
+        .top-bar {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 20px;
+            background: rgba(5, 8, 20, 0.4);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        .progress-track {
+            flex: 1;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            margin-left: 15px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--neon-cyan), var(--neon-purple));
+            box-shadow: 0 0 12px var(--neon-cyan);
+            transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .fullscreen-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--glass-border);
+            color: var(--text-main);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .fullscreen-btn:hover {
+            background: rgba(0, 242, 254, 0.2);
+            border-color: var(--neon-cyan);
+        }
+
+        /* مسرح الشرائح (3D Perspective) */
+        .stage {
+            flex: 1;
+            position: relative;
+            z-index: 5;
+            perspective: 1200px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 15px;
+        }
+
+        /* البطاقة الزجاجية للشريحة */
+        .slide {
+            position: absolute;
+            width: 92%;
+            max-width: 880px;
+            max-height: 75vh;
+            background: var(--glass-bg);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 35px 30px;
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+            overflow-y: auto;
+
+            /* حالة الإخفاء مع تأثير دوران 3D */
+            opacity: 0;
+            pointer-events: none;
+            transform: translateZ(-200px) rotateY(15deg) scale(0.85);
+            transition: all 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .slide.active {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateZ(0) rotateY(0deg) scale(1);
+        }
+
+        .slide.prev-slide {
+            transform: translateX(80px) translateZ(-150px) rotateY(-12deg) scale(0.88);
+        }
+
+        /* تحريك العناصر الداخلية بشكل متتابع عند فتح الشريحة */
+        .slide .anim {
+            opacity: 0;
+            transform: translateY(25px);
+            transition: all 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .slide.active .anim {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .slide.active .delay-1 { transition-delay: 0.15s; }
+        .slide.active .delay-2 { transition-delay: 0.3s; }
+        .slide.active .delay-3 { transition-delay: 0.45s; }
+        .slide.active .delay-4 { transition-delay: 0.6s; }
+
+        /* تنسيق النصوص */
+        .badge {
+            display: inline-block;
+            padding: 5px 14px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            background: rgba(0, 242, 254, 0.12);
+            color: var(--neon-cyan);
+            border: 1px solid rgba(0, 242, 254, 0.3);
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            font-size: 2.3rem;
+            font-weight: 800;
+            line-height: 1.3;
+            background: linear-gradient(135deg, #ffffff 30%, var(--neon-cyan) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 15px;
+        }
+
+        h2 {
+            font-size: 1.65rem;
+            font-weight: 800;
+            color: #fff;
+            margin-bottom: 18px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        h2::before {
+            content: '';
+            display: inline-block;
+            width: 6px;
+            height: 26px;
+            border-radius: 4px;
+            background: linear-gradient(to bottom, var(--neon-cyan), var(--neon-purple));
+            box-shadow: 0 0 10px var(--neon-cyan);
+        }
+
+        p {
+            font-size: 1.15rem;
+            line-height: 1.85;
+            color: #e2e8f0;
+            margin-bottom: 14px;
+        }
+
+        .center-view {
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 260px;
+        }
+
+        /* قائمة المميزات / الأفكار كبطاقات صغيرة */
+        .feature-list {
+            display: grid;
+            gap: 12px;
+            margin-top: 15px;
+        }
+        .feature-item {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-right: 3px solid var(--neon-cyan);
+            padding: 12px 16px;
+            border-radius: 12px;
+            font-size: 1.05rem;
+        }
+
+        /* تقسيم النص والصورة */
+        .split-grid {
+            display: grid;
+            grid-template-columns: 1.15fr 0.85fr;
+            gap: 24px;
+            align-items: center;
+        }
+
+        /* إطار الصورة السينمائي */
+        .image-frame {
+            position: relative;
+            border-radius: 16px;
+            padding: 4px;
+            background: linear-gradient(135deg, var(--neon-cyan), var(--neon-purple));
+            box-shadow: 0 10px 30px rgba(0, 242, 254, 0.15);
+            text-align: center;
+        }
+        .image-frame img {
+            width: 100%;
+            max-height: 270px;
+            object-fit: cover;
+            border-radius: 13px;
+            display: block;
+            background: #0b1120;
+        }
+        .img-caption {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-top: 8px;
+            text-align: center;
+        }
+
+        /* شريط التحكم السفلي العائم */
+        .controls-dock {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 90%;
+            max-width: 480px;
+            margin: 0 auto 20px auto;
+            padding: 10px 18px;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            border-radius: 50px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .nav-btn {
+            background: linear-gradient(135deg, var(--neon-blue), var(--neon-purple));
+            color: #fff;
+            border: none;
+            padding: 10px 22px;
+            border-radius: 30px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(79, 172, 254, 0.4);
+            transition: transform 0.2s, opacity 0.2s;
+        }
+        .nav-btn:active {
+            transform: scale(0.92);
+        }
+        .nav-btn:disabled {
+            background: rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.35);
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+
+        .dots-container {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.25);
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .dot.active {
+            width: 22px;
+            border-radius: 10px;
+            background: var(--neon-cyan);
+            box-shadow: 0 0 10px var(--neon-cyan);
+        }
+
+        /* تجاوب الشاشات الصغيرة (الهواتف) */
+        @media (max-width: 700px) {
+            .slide {
+                padding: 24px 18px;
+                max-height: 76vh;
+            }
+            h1 { font-size: 1.75rem; }
+            h2 { font-size: 1.35rem; }
+            p { font-size: 1rem; }
+            .split-grid {
+                grid-template-columns: 1fr;
+                gap: 15px;
+            }
+            .image-frame img {
+                max-height: 200px;
+            }
+            .nav-btn {
+                padding: 8px 16px;
+                font-size: 0.9rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- خلفية الجزيئات والتوهجات الضوئية -->
+    <canvas id="bg-canvas"></canvas>
+    <div class="glow-orb orb-1"></div>
+    <div class="glow-orb orb-2"></div>
+
+    <!-- الشريط العلوي -->
+    <div class="top-bar">
+        <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <button class="fullscreen-btn" onclick="toggleFullScreen()">⛶ ملء الشاشة</button>
+    </div>
+
+    <!-- مسرح الشرائح -->
+    <div class="stage" id="stage">
+
+        <!-- الشريحة 1: الغلاف السينمائي -->
+        <div class="slide active">
+            <div class="center-view">
+                <span class="badge anim delay-1">مادة الفلسفة • عرض تفاعلي</span>
+                <h1 class="anim delay-2">عنوان العرض هنا</h1>
+                <p class="anim delay-3" style="color: var(--text-muted); max-width: 500px;">
+                    اكتب هنا تقديماً مشوقاً أو إشكالاً فلسفياً يشد انتباه التلاميذ منذ اللحظة الأولى.
+                </p>
+                <div class="anim delay-4" style="margin-top: 20px; font-weight: 600; color: var(--neon-cyan);">
+                    من إعداد: اكتب اسمك هنا
+                </div>
+            </div>
+        </div>
+
+        <!-- الشريحة 2: عرض الأفكار كبطاقات متتابعة -->
+        <div class="slide">
+            <h2 class="anim delay-1">عنوان المحور الأول</h2>
+            <p class="anim delay-2">يمكنك كتابة فكرة عامة أو إشكال رئيسي هنا...</p>
+            <div class="feature-list">
+                <div class="feature-item anim delay-2">✦ الفكرة الأولى أو التساؤل الأول...</div>
+                <div class="feature-item anim delay-3">✦ الفكرة الثانية أو المفارقة الفلسفية...</div>
+                <div class="feature-item anim delay-4">✦ الفكرة الثالثة...</div>
+            </div>
+        </div>
+
+        <!-- الشريحة 3: نص + صورة (رائعة لتقديم فيلسوف) -->
+        <div class="slide">
+            <h2 class="anim delay-1">موقف الفيلسوف ...</h2>
+            <div class="split-grid">
+                <div class="anim delay-2">
+                    <p>اكتب هنا أطروحة الفيلسوف أو قوله المشهور بأسلوب مركز يسهل على التلاميذ قراءته...</p>
+                    <div class="feature-item" style="border-right-color: var(--neon-purple);">
+                        «ضع هنا قولة فلسفية بارزة للفيلسوف»
+                    </div>
+                </div>
+                <div class="anim delay-3">
+                    <div class="image-frame">
+                        <!-- ضع رابط أو اسم صورة الفيلسوف هنا -->
+                        <img src="philosopher.jpg" alt="صورة الفيلسوف">
+                    </div>
+                    <div class="img-caption">اسم الفيلسوف (تاريخ الميلاد - الوفاة)</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- الشريحة 4: الخاتمة -->
+        <div class="slide">
+            <div class="center-view">
+                <span class="badge anim delay-1">النهاية</span>
+                <h1 class="anim delay-2">شكراً على حسن إنصاتكم</h1>
+                <p class="anim delay-3" style="color: var(--text-muted);">
+                    هل لديكم أي تساؤلات أو تعقيبات؟
+                </p>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- شريط التنقل العائم -->
+    <div class="controls-dock">
+        <button class="nav-btn" id="prevBtn" onclick="goSlide(-1)">السابق</button>
+        <div class="dots-container" id="dotsContainer"></div>
+        <button class="nav-btn" id="nextBtn" onclick="goSlide(1)">التالي</button>
+    </div>
+
+    <script>
+        /* --- 1. نظام التنقل بين الشرائح --- */
+        let current = 0;
+        const slides = document.querySelectorAll('.slide');
+        const total = slides.length;
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const progressFill = document.getElementById('progressFill');
+        const dotsContainer = document.getElementById('dotsContainer');
+
+        // إنشاء النقاط السفلية تلقائياً
+        for (let i = 0; i < total; i++) {
+            const dot = document.createElement('div');
+            dot.className = 'dot' + (i === 0 ? ' active' : '');
+            dot.onclick = () => { current = i; renderSlides(); };
+            dotsContainer.appendChild(dot);
+        }
+        const dots = document.querySelectorAll('.dot');
+
+        function renderSlides() {
+            slides.forEach((slide, idx) => {
+                slide.classList.remove('active', 'prev-slide');
+                if (idx === current) {
+                    slide.classList.add('active');
+                    slide.scrollTop = 0;
+                } else if (idx < current) {
+                    slide.classList.add('prev-slide');
+                }
+            });
+
+            dots.forEach((dot, idx) => {
+                dot.classList.toggle('active', idx === current);
+            });
+
+            progressFill.style.width = `${((current + 1) / total) * 100}%`;
+            prevBtn.disabled = current === 0;
+            nextBtn.disabled = current === total - 1;
+        }
+
+        function goSlide(dir) {
+            current += dir;
+            if (current < 0) current = 0;
+            if (current >= total) current = total - 1;
+            renderSlides();
+        }
+
+        // دعم لوحة المفاتيح
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') goSlide(1);
+            if (e.key === 'ArrowRight') goSlide(-1);
+        });
+
+        // دعم السحب بالإصبع (Swipe) للهاتف
+        let startX = 0;
+        const stage = document.getElementById('stage');
+        stage.addEventListener('touchstart', e => startX = e.changedTouches[0].screenX, { passive: true });
+        stage.addEventListener('touchend', e => {
+            const diff = e.changedTouches[0].screenX - startX;
+            if (diff > 55) goSlide(1);
+            if (diff < -55) goSlide(-1);
+        }, { passive: true });
+
+        // زر ملء الشاشة
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else {
+                document.exitFullscreen().catch(() => {});
+            }
+        }
+
+        /* --- 2. خلفية النجوم والجزيئات المترابطة (Canvas) --- */
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const particleCount = window.innerWidth < 600 ? 35 : 65;
+        for (let i = 0; i < particleCount; i++) {
+            particles.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                vx: (Math.random() - 0.5) * 0.5,
+                vy: (Math.random() - 0.5) * 0.5,
+                r: Math.random() * 2 + 1
+            });
+        }
+
+        function animateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+
+                if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+                if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(0, 242, 254, 0.5)';
+                ctx.fill();
+
+                for (let j = i + 1; j < particles.length; j++) {
+                    const p2 = particles[j];
+                    const dist = Math.hypot(p.x - p2.x, p.y - p2.y);
+                    if (dist < 110) {
+                        ctx.beginPath();
+                        ctx.moveTo(p.x, p.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.strokeStyle = `rgba(79, 172, 254, ${0.15 * (1 - dist / 110)})`;
+                        ctx.stroke();
+                    }
+                }
+            });
+            requestAnimationFrame(animateParticles);
+        }
+
+        renderSlides();
+        animateParticles();
+    </script>
+</body>
+</html>
